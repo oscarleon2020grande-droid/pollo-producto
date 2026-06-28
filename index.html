@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Admin Productos</title>
+
+<style>
+body{
+    font-family: Arial;
+    background:#0f0f0f;
+    color:white;
+    margin:0;
+}
+
+header{
+    background:#ffb300;
+    color:black;
+    padding:15px;
+    text-align:center;
+    font-weight:bold;
+}
+
+.container{ padding:20px; }
+
+.form{
+    background:#1c1c1c;
+    padding:15px;
+    border-radius:10px;
+    margin-bottom:20px;
+}
+
+input, select{
+    width:100%;
+    padding:10px;
+    margin:5px 0;
+    border-radius:5px;
+    border:none;
+}
+
+button{
+    width:100%;
+    padding:10px;
+    margin-top:10px;
+    background:#ffb300;
+    border:none;
+    font-weight:bold;
+    cursor:pointer;
+}
+
+.producto{
+    background:#1c1c1c;
+    padding:10px;
+    margin-bottom:10px;
+    border-left:4px solid #ffb300;
+}
+
+.actions{
+    display:flex;
+    gap:10px;
+    margin-top:10px;
+}
+
+.actions button{
+    flex:1;
+}
+
+.delete{ background:red; color:white; }
+.edit{ background:green; color:white; }
+</style>
+</head>
+
+<body>
+
+<header>🐔 ADMIN PRODUCTOS</header>
+
+<div class="container">
+
+<div class="form">
+    <input id="nombre" placeholder="Nombre">
+    <input id="precio" type="number" placeholder="Precio">
+    <input type="file" id="imagenFile" accept="image/*">
+    <select id="categoria">
+        <option value="pollos">Pollos</option>
+        <option value="combos">Combos</option>
+        <option value="acompañamientos">Acompañamientos</option>
+        <option value="bebidas">Bebidas</option>
+    </select>
+
+  <button id="btnAgregar" type="button">Agregar</button>
+</div>
+
+<div id="lista"></div>
+
+</div>
+<script type="module">
+    console.log("SCRIPT CARGADO");
+
+import { db } from "./firebase.js?v=1";
+
+import {
+    collection,
+    addDoc,
+    getDocs,
+    deleteDoc,
+    updateDoc,
+    doc
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+
+// ===================== AGREGAR PRODUCTO =====================
+async function agregar() {
+    try {
+
+        console.log("ENTRÓ A AGREGAR");
+
+        const nombre = document.getElementById("nombre").value;
+        const precio = parseFloat(document.getElementById("precio").value);
+        const categoria = document.getElementById("categoria").value;
+        const file = document.getElementById("imagenFile").files[0];
+
+        if (!nombre || !precio || !file) {
+            notificacion("⚠ Completa todos los campos", "orange");
+            return;
+        }
+
+        console.log("DATOS OK");
+
+        const reader = new FileReader();
+
+        reader.onload = async function (e) {
+            try {
+
+                console.log("LEYO IMAGEN");
+
+                const imagen = e.target.result;
+
+                await addDoc(collection(db, "productos"), {
+                    nombre,
+                    precio,
+                    categoria,
+                    imagen
+                });
+
+                console.log("GUARDADO EN FIREBASE");
+
+                notificacion("✔ Producto agregado correctamente");
+
+                document.getElementById("nombre").value = "";
+                document.getElementById("precio").value = "";
+                document.getElementById("imagenFile").value = "";
+                document.getElementById("categoria").selectedIndex = 0;
+
+                cargarProductos();
+
+            } catch (error) {
+                console.error("ERROR FIREBASE:", error);
+                notificacion("❌ Error Firebase", "red");
+            }
+        };
+
+        reader.onerror = function () {
+            console.log("ERROR LEYENDO IMAGEN");
+        };
+
+        reader.readAsDataURL(file);
+
+    } catch (error) {
+        console.error("ERROR GENERAL:", error);
+        notificacion("❌ Error general", "red");
+    }
+}
+
+function notificacion(mensaje, color = "#4CAF50") {
+    const div = document.createElement("div");
+
+    div.textContent = mensaje;
+
+    div.style.position = "fixed";
+    div.style.top = "20px";
+    div.style.right = "20px";
+    div.style.background = color;
+    div.style.color = "white";
+    div.style.padding = "12px 18px";
+    div.style.borderRadius = "8px";
+    div.style.boxShadow = "0 5px 15px rgba(0,0,0,0.3)";
+    div.style.zIndex = "99999";
+    div.style.fontSize = "16px";
+    div.style.fontWeight = "bold";
+
+    document.body.appendChild(div);
+
+    setTimeout(() => {
+        div.remove();
+    }, 2500);
+}
+// ===================== CARGAR PRODUCTOS =====================
+async function cargarProductos() {
+
+    const lista = document.getElementById("lista");
+    lista.innerHTML = "";
+
+    try {
+
+        const snapshot = await getDocs(collection(db, "productos"));
+
+        snapshot.forEach((docu) => {
+
+            const p = docu.data();
+
+            lista.innerHTML += `
+                <div class="producto">
+                    <img src="${p.imagen}" width="90">
+                    <br><br>
+                    <b>${p.nombre}</b>
+                    <br>
+                    S/. ${p.precio}
+                    <br>
+                    ${p.categoria}
+
+                    <div class="actions">
+                        <button class="edit" onclick="editarProducto('${docu.id}')">
+                            Editar
+                        </button>
+
+                        <button class="delete" onclick="eliminarProducto('${docu.id}')">
+                            Eliminar
+                        </button>
+                    </div>
+                </div>
+            `;
+        });
+
+    } catch (error) {
+        console.error(error);
+        alert("Error cargando productos");
+    }
+}
+
+
+// ===================== ELIMINAR =====================
+window.eliminarProducto = async (id) => {
+    await deleteDoc(doc(db, "productos", id));
+    cargarProductos();
+};
+
+
+// ===================== EDITAR =====================
+window.editarProducto = async (id) => {
+
+    const nuevo = prompt("Nuevo precio");
+
+    if (!nuevo || isNaN(nuevo)) return;
+
+    await updateDoc(doc(db, "productos", id), {
+        precio: parseFloat(nuevo)
+    });
+
+    cargarProductos();
+};
+
+
+// ===================== EVENTO BOTÓN =====================
+
+
+
+// ===================== INICIO =====================
+cargarProductos();
+window.onload = () => {
+
+    console.log("DOM LISTO");
+
+    const btn = document.getElementById("btnAgregar");
+
+    console.log("BOTÓN:", btn);
+
+    if (!btn) {
+        console.log("ERROR: no se encontró btnAgregar");
+        return;
+    }
+
+    btn.onclick = () => {
+        console.log("BOTÓN PRESIONADO");
+        agregar();
+    };
+
+    cargarProductos();
+};
+</script>
+
+</body>
+</html>
